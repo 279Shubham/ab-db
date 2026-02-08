@@ -1,0 +1,12 @@
+<idea-plugin>
+  <idea-version since-build="251" until-build="252.*" />
+  <id>com.abdb.plugin</id>
+  <name>AB-DB SQL Profiler</name>
+  <vendor>AB-DB</vendor>
+  <description>Gutter icons for Spring Data JPA @Query annotations</description>
+  <depends>com.intellij.modules.platform</depends>
+  <depends>com.intellij.modules.java</depends>
+  <extensions defaultExtensionNs="com.intellij">
+    <codeInsight.lineMarkerProvider language="JAVA" implementationClass="com.abdb.plugin.QueryAnnotationLineMarkerProvider" />
+  </extensions>
+</idea-plugin>

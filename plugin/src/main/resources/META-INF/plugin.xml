@@ -1,0 +1,30 @@
+<idea-plugin>
+    <id>com.abdb.plugin</id>
+    <name>AB-DB SQL Profiler</name>
+    <vendor>AB-DB</vendor>
+    <description>Gutter icons for Spring Data JPA @Query annotations</description>
+
+    <depends>com.intellij.modules.platform</depends>
+    <depends>com.intellij.modules.java</depends>
+    <depends>org.jetbrains.kotlin</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <codeInsight.lineMarkerProvider
+                language="JAVA"
+                implementationClass="com.abdb.plugin.QueryAnnotationLineMarkerProvider"/>
+        <codeInsight.lineMarkerProvider
+                language="kotlin"
+                implementationClass="com.abdb.plugin.QueryAnnotationLineMarkerProvider"/>
+
+        <projectService serviceImplementation="com.abdb.plugin.QueryProfilerSettings"/>
+        <projectConfigurable
+                instance="com.abdb.plugin.QueryProfilerSettingsConfigurable"
+                id="com.abdb.plugin.settings"
+                displayName="AB-DB Query Profiler"
+                parentId="tools"/>
+    </extensions>
+
+    <extensions defaultExtensionNs="org.jetbrains.kotlin">
+        <supportsKotlinPluginMode supportsK2="true" supportsK1="true"/>
+    </extensions>
+</idea-plugin>
