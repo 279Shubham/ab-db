@@ -7,12 +7,15 @@ import com.intellij.openapi.progress.Task
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.ui.EditorTextField
+import com.intellij.ui.JBColor
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.table.JBTable
 import com.intellij.util.ui.JBUI
 import java.awt.BorderLayout
 import java.awt.Dimension
+import java.awt.FlowLayout
+import java.awt.Font
 import javax.swing.*
 import javax.swing.table.DefaultTableModel
 
@@ -26,7 +29,11 @@ class QueryPopupDialog(
     private lateinit var queryEditor: EditorTextField
     private lateinit var resultTable: JBTable
     private lateinit var resultLabel: JBLabel
-    private lateinit var resultPanel: JPanel
+    private lateinit var profilePanel: JPanel
+    private lateinit var executionTimeLabel: JBLabel
+    private lateinit var connectionTimeLabel: JBLabel
+    private lateinit var rowCountLabel: JBLabel
+    private lateinit var queryTypeLabel: JBLabel
 
     init {
         title = "Query — $methodName"
@@ -35,11 +42,11 @@ class QueryPopupDialog(
 
     override fun createCenterPanel(): JComponent {
         val root = JPanel(BorderLayout())
-        root.preferredSize = Dimension(800, 500)
+        root.preferredSize = Dimension(900, 550)
 
         val splitPane = JSplitPane(JSplitPane.HORIZONTAL_SPLIT).apply {
             dividerLocation = 400
-            resizeWeight = 0.5
+            resizeWeight = 0.45
         }
 
         // Left panel: editable query + execute button
@@ -51,7 +58,7 @@ class QueryPopupDialog(
 
             queryEditor = EditorTextField(queryText, project, com.intellij.openapi.fileTypes.PlainTextFileType.INSTANCE).apply {
                 setOneLineMode(false)
-                preferredSize = Dimension(380, 420)
+                preferredSize = Dimension(380, 400)
             }
             add(JBScrollPane(queryEditor), BorderLayout.CENTER)
 
@@ -65,24 +72,61 @@ class QueryPopupDialog(
             add(buttonPanel, BorderLayout.SOUTH)
         }
 
-        // Right panel: results table
-        resultPanel = JPanel(BorderLayout()).apply {
+        // Right panel: profiling stats + results table
+        val rightPanel = JPanel(BorderLayout()).apply {
             border = JBUI.Borders.empty(4)
-            resultLabel = JBLabel("Result")
-            resultLabel.border = JBUI.Borders.emptyBottom(4)
-            add(resultLabel, BorderLayout.NORTH)
 
-            resultTable = JBTable(DefaultTableModel()).apply {
-                autoResizeMode = JTable.AUTO_RESIZE_OFF
+            // Profile stats panel at top
+            profilePanel = createProfilePanel()
+            add(profilePanel, BorderLayout.NORTH)
+
+            // Results panel
+            val resultsPanel = JPanel(BorderLayout()).apply {
+                resultLabel = JBLabel("Result")
+                resultLabel.border = JBUI.Borders.empty(4, 0)
+                add(resultLabel, BorderLayout.NORTH)
+
+                resultTable = JBTable(DefaultTableModel()).apply {
+                    autoResizeMode = JTable.AUTO_RESIZE_OFF
+                }
+                add(JBScrollPane(resultTable), BorderLayout.CENTER)
             }
-            add(JBScrollPane(resultTable), BorderLayout.CENTER)
+            add(resultsPanel, BorderLayout.CENTER)
         }
 
         splitPane.leftComponent = leftPanel
-        splitPane.rightComponent = resultPanel
+        splitPane.rightComponent = rightPanel
 
         root.add(splitPane, BorderLayout.CENTER)
         return root
+    }
+
+    private fun createProfilePanel(): JPanel {
+        return JPanel(BorderLayout()).apply {
+            border = JBUI.Borders.empty(0, 0, 8, 0)
+
+            val titleLabel = JBLabel("Profile Data").apply {
+                font = font.deriveFont(Font.BOLD)
+                border = JBUI.Borders.emptyBottom(4)
+            }
+            add(titleLabel, BorderLayout.NORTH)
+
+            val statsPanel = JPanel(FlowLayout(FlowLayout.LEFT, 16, 4)).apply {
+                border = JBUI.Borders.customLine(JBColor.border(), 1)
+                background = JBUI.CurrentTheme.ToolWindow.background()
+
+                queryTypeLabel = JBLabel("Type: —")
+                executionTimeLabel = JBLabel("Execution: —")
+                connectionTimeLabel = JBLabel("Connection: —")
+                rowCountLabel = JBLabel("Rows: —")
+
+                add(queryTypeLabel)
+                add(executionTimeLabel)
+                add(connectionTimeLabel)
+                add(rowCountLabel)
+            }
+            add(statsPanel, BorderLayout.CENTER)
+        }
     }
 
     private fun executeQuery() {
@@ -99,6 +143,7 @@ class QueryPopupDialog(
         }
 
         resultLabel.text = "Result — executing..."
+        resetProfileData()
 
         ProgressManager.getInstance().run(object : Task.Backgroundable(project, "Executing query...", false) {
             override fun run(indicator: ProgressIndicator) {
@@ -110,6 +155,7 @@ class QueryPopupDialog(
                 } catch (e: Exception) {
                     ApplicationManager.getApplication().invokeLater {
                         resultLabel.text = "Result — Error"
+                        resetProfileData()
                         val model = DefaultTableModel(
                             arrayOf(arrayOf<Any>(e.message ?: e.toString())),
                             arrayOf<Any>("Error")
@@ -121,8 +167,33 @@ class QueryPopupDialog(
         })
     }
 
+    private fun resetProfileData() {
+        queryTypeLabel.text = "Type: —"
+        executionTimeLabel.text = "Execution: —"
+        connectionTimeLabel.text = "Connection: —"
+        rowCountLabel.text = "Rows: —"
+    }
+
     private fun showResult(result: QueryResult) {
         resultLabel.text = "Result — ${result.rows.size} row(s)"
+
+        // Update profile data
+        result.profileData?.let { profile ->
+            queryTypeLabel.text = "Type: ${profile.queryType}"
+            executionTimeLabel.text = "Execution: ${profile.executionTimeMs} ms"
+            connectionTimeLabel.text = "Connection: ${profile.connectionTimeMs} ms"
+            rowCountLabel.text = "Rows: ${profile.rowCount}"
+
+            // Highlight slow queries
+            if (profile.executionTimeMs > 1000) {
+                executionTimeLabel.foreground = JBColor.RED
+            } else if (profile.executionTimeMs > 100) {
+                executionTimeLabel.foreground = JBColor.ORANGE
+            } else {
+                executionTimeLabel.foreground = JBColor.foreground()
+            }
+        }
+
         val data = result.rows.map { it.toTypedArray<Any>() }.toTypedArray()
         val columns = result.columns.toTypedArray<Any>()
         val model = DefaultTableModel(data, columns)

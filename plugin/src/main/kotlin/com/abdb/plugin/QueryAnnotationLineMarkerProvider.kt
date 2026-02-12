@@ -3,8 +3,8 @@ package com.abdb.plugin
 import com.intellij.codeInsight.daemon.GutterIconNavigationHandler
 import com.intellij.codeInsight.daemon.LineMarkerInfo
 import com.intellij.codeInsight.daemon.LineMarkerProvider
-import com.intellij.icons.AllIcons
 import com.intellij.openapi.editor.markup.GutterIconRenderer
+import com.intellij.openapi.util.IconLoader
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiIdentifier
 import com.intellij.psi.PsiMethod
@@ -98,17 +98,16 @@ class QueryAnnotationLineMarkerProvider : LineMarkerProvider {
         queryText: String,
         methodName: String
     ): LineMarkerInfo<*> {
-        val tooltip = if (isNative) "Native SQL Query" else "JPQL Query"
-
-        val navHandler = GutterIconNavigationHandler<PsiElement> { mouseEvent, _ ->
+        val tooltip = if (isNative) "Native SQL query" else "JPQL query"
+        val navHandler = GutterIconNavigationHandler<PsiElement> { _, _ ->
             val project = anchor.project
             QueryPopupDialog(project, queryText, isNative, methodName).show()
         }
-
+        val sqlIcon = IconLoader.getIcon("/icons/sql-query.svg", javaClass)
         return LineMarkerInfo(
             anchor,
             anchor.textRange,
-            AllIcons.Actions.Execute,
+            sqlIcon,
             { tooltip },
             navHandler,
             GutterIconRenderer.Alignment.CENTER,

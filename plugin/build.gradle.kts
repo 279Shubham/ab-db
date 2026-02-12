@@ -28,6 +28,12 @@ dependencies {
     }
 
     implementation("org.slf4j:slf4j-api:2.0.9")
+
+    // JDBC Drivers
+    implementation("mysql:mysql-connector-java:8.0.33")
+    implementation("org.postgresql:postgresql:42.7.2")
+    implementation("com.h2database:h2:2.2.224")
+    implementation("org.mariadb.jdbc:mariadb-java-client:3.3.2")
 }
 
 intellijPlatform {
@@ -52,4 +58,3 @@ tasks {
         jvmArgs("-Xmx2g")
     }
 }
-

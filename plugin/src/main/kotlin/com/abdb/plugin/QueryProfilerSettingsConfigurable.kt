@@ -7,7 +7,8 @@ import com.intellij.ui.components.JBPasswordField
 import com.intellij.ui.components.JBTextField
 import com.intellij.util.ui.FormBuilder
 import com.intellij.util.ui.JBUI
-import java.sql.DriverManager
+import java.sql.Driver
+import java.util.Properties
 import javax.swing.*
 
 class QueryProfilerSettingsConfigurable(private val project: Project) : Configurable {
@@ -50,22 +51,47 @@ class QueryProfilerSettingsConfigurable(private val project: Project) : Configur
         val url = urlField.text.trim()
         val user = userField.text.trim()
         val password = String(passwordField.password)
-        val driver = driverField.text.trim()
+        val driverClassName = driverField.text.trim()
 
         if (url.isBlank()) {
             statusLabel.text = "JDBC URL is required"
             return
         }
 
+        if (driverClassName.isBlank()) {
+            statusLabel.text = "Driver class name is required"
+            return
+        }
+
         try {
-            if (driver.isNotBlank()) {
-                Class.forName(driver)
+            // Load driver from plugin's bundled drivers
+            val driverClass = Class.forName(driverClassName, true, this::class.java.classLoader)
+            val driver = driverClass.getDeclaredConstructor().newInstance() as Driver
+
+            val props = Properties().apply {
+                if (user.isNotBlank()) setProperty("user", user)
+                if (password.isNotBlank()) setProperty("password", password)
             }
-            DriverManager.getConnection(url, user, password).use { conn ->
-                statusLabel.text = "Connection successful!"
+
+            val conn = driver.connect(url, props)
+            if (conn != null) {
+                conn.use { c ->
+                    // Just check if connection is valid, don't execute any statements
+                    if (c.isValid(5)) {
+                        val dbName = c.metaData.databaseProductName
+                        val dbVersion = c.metaData.databaseProductVersion
+                        statusLabel.text = "✓ Connected to $dbName $dbVersion"
+                    } else {
+                        statusLabel.text = "✓ Connection established"
+                    }
+                }
+            } else {
+                statusLabel.text = "Failed: Driver refused URL"
             }
+        } catch (_: ClassNotFoundException) {
+            statusLabel.text = "Failed: Driver class not found - $driverClassName"
         } catch (e: Exception) {
-            statusLabel.text = "Failed: ${e.message}"
+            statusLabel.text = "Failed: ${e.cause?.message ?: e.message}"
         }
     }
 

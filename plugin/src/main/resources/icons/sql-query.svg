@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- Database cylinder -->
+  <ellipse cx="8" cy="4" rx="5" ry="2" fill="#4A7AB8"/>
+  <rect x="3" y="4" width="10" height="8" fill="#4A7AB8"/>
+  <ellipse cx="8" cy="12" rx="5" ry="2" fill="#3A6AA8"/>
+  <ellipse cx="8" cy="4" rx="5" ry="2" fill="#6B9BD2" opacity="0.9"/>
+  <!-- Middle line -->
+  <ellipse cx="8" cy="7" rx="4.5" ry="1.2" fill="none" stroke="#3A6AA8" stroke-width="0.5" opacity="0.6"/>
+  <!-- Query symbol -->
+  <circle cx="11" cy="10" r="2" fill="#FFD54F" stroke="#F9A825" stroke-width="0.4"/>
+  <line x1="12.5" y1="11.5" x2="14" y2="13" stroke="#F9A825" stroke-width="1" stroke-linecap="round"/>
+</svg>

@@ -12,13 +12,25 @@ import java.util.Properties
 
 data class QueryResult(
     val columns: List<String>,
-    val rows: List<List<String>>
+    val rows: List<List<String>>,
+    val executionTimeMs: Long = 0,
+    val profileData: ProfileData? = null
+)
+
+data class ProfileData(
+    val executionTimeMs: Long,
+    val connectionTimeMs: Long,
+    val rowCount: Int,
+    val queryType: String
 )
 
 object QueryExecutor {
 
     fun execute(project: Project, settings: QueryProfilerSettings, sql: String): QueryResult {
+        val connectionStartTime = System.currentTimeMillis()
         val connection = openConnection(project, settings)
+        val connectionTimeMs = System.currentTimeMillis() - connectionStartTime
+
         return connection.use { conn ->
             conn.createStatement().use { stmt ->
                 val trimmedSql = sql.trim().trimEnd(';')
@@ -26,8 +38,13 @@ object QueryExecutor {
                     it.startsWith("select") || it.startsWith("with") || it.startsWith("show") || it.startsWith("describe") || it.startsWith("explain")
                 }
 
+                val queryType = trimmedSql.split("\\s+".toRegex()).firstOrNull()?.uppercase() ?: "UNKNOWN"
+                val executionStartTime = System.currentTimeMillis()
+
                 if (isQuery) {
                     stmt.executeQuery(trimmedSql).use { rs ->
+                        val executionTimeMs = System.currentTimeMillis() - executionStartTime
+
                         val meta = rs.metaData
                         val colCount = meta.columnCount
                         val columns = (1..colCount).map { meta.getColumnLabel(it) }
@@ -35,11 +52,33 @@ object QueryExecutor {
                         while (rs.next()) {
                             rows.add((1..colCount).map { rs.getString(it) ?: "NULL" })
                         }
-                        QueryResult(columns, rows)
+
+                        val profileData = ProfileData(
+                            executionTimeMs = executionTimeMs,
+                            connectionTimeMs = connectionTimeMs,
+                            rowCount = rows.size,
+                            queryType = queryType
+                        )
+
+                        QueryResult(columns, rows, executionTimeMs, profileData)
                     }
                 } else {
                     val affected = stmt.executeUpdate(trimmedSql)
-                    QueryResult(listOf("Result"), listOf(listOf("$affected row(s) affected")))
+                    val executionTimeMs = System.currentTimeMillis() - executionStartTime
+
+                    val profileData = ProfileData(
+                        executionTimeMs = executionTimeMs,
+                        connectionTimeMs = connectionTimeMs,
+                        rowCount = affected,
+                        queryType = queryType
+                    )
+
+                    QueryResult(
+                        listOf("Result"),
+                        listOf(listOf("$affected row(s) affected")),
+                        executionTimeMs,
+                        profileData
+                    )
                 }
             }
         }
@@ -51,20 +90,32 @@ object QueryExecutor {
         val user = settings.databaseUser
         val password = settings.databasePassword
 
-        // Try loading from project classpath first (for JDBC drivers bundled as dependencies)
-        val classpathUrls = collectProjectClasspathUrls(project)
+        val props = Properties().apply {
+            if (user.isNotBlank()) setProperty("user", user)
+            if (password.isNotBlank()) setProperty("password", password)
+        }
 
+        // Try loading driver from plugin's bundled drivers first
+        if (driverClassName.isNotBlank()) {
+            try {
+                val driverClass = Class.forName(driverClassName, true, this::class.java.classLoader)
+                val driver = driverClass.getDeclaredConstructor().newInstance() as Driver
+                val conn = driver.connect(url, props)
+                if (conn != null) return conn
+            } catch (_: ClassNotFoundException) {
+                // Driver not bundled with plugin, try project classpath
+            }
+        }
+
+        // Try loading from project classpath (for custom/project-specific drivers)
+        val classpathUrls = collectProjectClasspathUrls(project)
         if (driverClassName.isNotBlank() && classpathUrls.isNotEmpty()) {
             try {
                 val classLoader = URLClassLoader(classpathUrls.toTypedArray(), this::class.java.classLoader)
                 val driverClass = Class.forName(driverClassName, true, classLoader)
                 val driver = driverClass.getDeclaredConstructor().newInstance() as Driver
-                val props = Properties().apply {
-                    if (user.isNotBlank()) setProperty("user", user)
-                    if (password.isNotBlank()) setProperty("password", password)
-                }
-                return driver.connect(url, props)
-                    ?: throw IllegalStateException("Driver $driverClassName refused URL: $url")
+                val conn = driver.connect(url, props)
+                if (conn != null) return conn
             } catch (_: ClassNotFoundException) {
                 // Fall through to DriverManager
             }

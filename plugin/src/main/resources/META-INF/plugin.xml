@@ -2,7 +2,15 @@
     <id>com.abdb.plugin</id>
     <name>AB-DB SQL Profiler</name>
     <vendor>AB-DB</vendor>
-    <description>Gutter icons for Spring Data JPA @Query annotations</description>
+    <description><![CDATA[
+        A lightweight IntelliJ plugin for SQL query profiling and testing.
+        <ul>
+            <li>Gutter icons for Spring Data JPA @Query annotations</li>
+            <li>Execute queries directly from the editor</li>
+            <li>View execution time and profiling data</li>
+            <li>Supports MySQL, PostgreSQL, H2, and MariaDB</li>
+        </ul>
+    ]]></description>
 
     <depends>com.intellij.modules.platform</depends>
     <depends>com.intellij.modules.java</depends>
