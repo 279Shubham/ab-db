@@ -53,8 +53,7 @@ class QueryAnnotationLineMarkerProvider : LineMarkerProvider {
         val queryAnnotation = method.getAnnotation(QUERY_ANNOTATION_FQ) ?: return null
         val isNative = queryAnnotation.findAttributeValue("nativeQuery")?.text == "true"
 
-        val queryText = queryAnnotation.findAttributeValue("value")?.text
-            ?.removeSurrounding("\"") ?: ""
+        val queryText = cleanQueryText(queryAnnotation.findAttributeValue("value")?.text ?: "")
 
         return createMarker(anchor, isNative, queryText, method.name)
     }
@@ -78,18 +77,48 @@ class QueryAnnotationLineMarkerProvider : LineMarkerProvider {
         }
 
         // Extract query text from the first positional argument or "value" named argument
-        val queryText = queryEntry.valueArguments
+        val rawQueryText = queryEntry.valueArguments
             .firstOrNull { arg ->
                 val name = arg.getArgumentName()?.asName?.asString()
                 name == null || name == "value"
             }
             ?.getArgumentExpression()?.text
-            ?.removeSurrounding("\"")
-            ?.removeSurrounding("\"\"\"") // Kotlin raw strings
-            ?.trim()
             ?: ""
 
+        val queryText = cleanQueryText(rawQueryText)
+
         return createMarker(anchor, isNative, queryText, ktFunction.name ?: "unknown")
+    }
+
+    /**
+     * Clean query text by removing surrounding quotes and handling escape sequences.
+     */
+    private fun cleanQueryText(raw: String): String {
+        var text = raw.trim()
+
+        // Remove Kotlin raw string quotes (triple quotes)
+        if (text.startsWith("\"\"\"") && text.endsWith("\"\"\"")) {
+            text = text.removeSurrounding("\"\"\"")
+        }
+        // Remove regular double quotes
+        else if (text.startsWith("\"") && text.endsWith("\"")) {
+            text = text.removeSurrounding("\"")
+        }
+        // Remove single quotes (rare but possible)
+        else if (text.startsWith("'") && text.endsWith("'")) {
+            text = text.removeSurrounding("'")
+        }
+
+        // Handle escaped quotes inside the string
+        text = text.replace("\\\"", "\"")
+        text = text.replace("\\'", "'")
+
+        // Handle string concatenation in Java (remove + and quotes)
+        text = text.replace("\" +", "")
+            .replace("+ \"", "")
+            .replace("\"", "")
+
+        return text.trim()
     }
 
     private fun createMarker(

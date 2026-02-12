@@ -26,27 +26,40 @@ class QueryPopupDialog(
     private val methodName: String
 ) : DialogWrapper(project, true) {
 
-    private lateinit var queryEditor: EditorTextField
+    private lateinit var queryEditorA: EditorTextField
+    private lateinit var queryEditorB: EditorTextField
+    private lateinit var queryBPanel: JPanel
     private lateinit var tabbedPane: JBTabbedPane
     private lateinit var executionPlanTable: JBTable
     private lateinit var indexStatsTable: JBTable
-    private lateinit var indexEffectivenessPanel: JPanel
     private lateinit var warningsArea: JBTextArea
     private lateinit var statusLabel: JBLabel
+    private lateinit var comparisonPanel: JPanel
 
     // Multi-run configuration
     private lateinit var runCountSpinner: JSpinner
     private lateinit var delaySpinner: JSpinner
+    private lateinit var abTestCheckbox: JCheckBox
 
-    // Stats labels (JPanel containers with title and value)
-    private lateinit var executionTimeLabel: JPanel
-    private lateinit var minTimeLabel: JPanel
-    private lateinit var maxTimeLabel: JPanel
-    private lateinit var rowsExaminedLabel: JPanel
-    private lateinit var rowsReturnedLabel: JPanel
-    private lateinit var filterEfficiencyLabel: JPanel
-    private lateinit var accessTypeLabel: JPanel
-    private lateinit var usedIndexesLabel: JPanel
+    // Stats labels for Query A
+    private lateinit var executionTimeLabelA: JPanel
+    private lateinit var minTimeLabelA: JPanel
+    private lateinit var maxTimeLabelA: JPanel
+    private lateinit var rowsExaminedLabelA: JPanel
+    private lateinit var rowsReturnedLabelA: JPanel
+    private lateinit var filterEfficiencyLabelA: JPanel
+    private lateinit var accessTypeLabelA: JPanel
+    private lateinit var usedIndexesLabelA: JPanel
+
+    // Stats labels for Query B
+    private lateinit var executionTimeLabelB: JPanel
+    private lateinit var minTimeLabelB: JPanel
+    private lateinit var maxTimeLabelB: JPanel
+    private lateinit var rowsExaminedLabelB: JPanel
+    private lateinit var rowsReturnedLabelB: JPanel
+    private lateinit var filterEfficiencyLabelB: JPanel
+    private lateinit var accessTypeLabelB: JPanel
+    private lateinit var usedIndexesLabelB: JPanel
 
     init {
         title = "Query Profile — $methodName"
@@ -55,79 +68,134 @@ class QueryPopupDialog(
 
     override fun createCenterPanel(): JComponent {
         val root = JPanel(BorderLayout())
-        root.preferredSize = Dimension(950, 750)
+        root.preferredSize = Dimension(1100, 850)
 
         val splitPane = JSplitPane(JSplitPane.VERTICAL_SPLIT).apply {
-            dividerLocation = 180
-            resizeWeight = 0.25
+            dividerLocation = 250
+            resizeWeight = 0.30
         }
 
-        // Top panel: query editor + run button
+        // Top panel: query editors + controls
         val topPanel = JPanel(BorderLayout()).apply {
             border = JBUI.Borders.empty(8)
 
+            // Header with controls
             val headerPanel = JPanel(BorderLayout()).apply {
-                val headerLabel = JBLabel(if (isNative) "Native SQL" else "JPQL").apply {
-                    font = font.deriveFont(Font.BOLD)
-                }
-                add(headerLabel, BorderLayout.WEST)
+                val leftPanel = JPanel(FlowLayout(FlowLayout.LEFT, 8, 0)).apply {
+                    add(JBLabel(if (isNative) "Native SQL" else "JPQL").apply {
+                        font = font.deriveFont(Font.BOLD)
+                    })
 
-                // Right side: multi-run controls + run button
+                    abTestCheckbox = JCheckBox("A/B Test Mode").apply {
+                        toolTipText = "Enable to compare two query variants"
+                        addActionListener { toggleAbTestMode() }
+                    }
+                    add(abTestCheckbox)
+                }
+                add(leftPanel, BorderLayout.WEST)
+
                 val controlsPanel = JPanel(FlowLayout(FlowLayout.RIGHT, 8, 0)).apply {
                     add(JBLabel("Runs:"))
                     runCountSpinner = JSpinner(SpinnerNumberModel(1, 1, 100, 1)).apply {
                         preferredSize = Dimension(60, 25)
-                        toolTipText = "Number of times to run the query"
+                        toolTipText = "Number of times to run each query"
                     }
                     add(runCountSpinner)
 
                     add(JBLabel("Delay (ms):"))
                     delaySpinner = JSpinner(SpinnerNumberModel(0, 0, 10000, 100)).apply {
                         preferredSize = Dimension(80, 25)
-                        toolTipText = "Delay between runs in milliseconds"
+                        toolTipText = "Delay between runs"
                     }
                     add(delaySpinner)
 
-                    val runButton = JButton("Run Profile").apply {
-                        addActionListener { runProfile() }
+                    val runBothButton = JButton("Run Both").apply {
+                        toolTipText = "Run both queries and compare (A/B test mode)"
+                        addActionListener { runBothProfiles() }
                     }
-                    add(runButton)
+                    add(runBothButton)
                 }
                 add(controlsPanel, BorderLayout.EAST)
                 border = JBUI.Borders.emptyBottom(8)
             }
             add(headerPanel, BorderLayout.NORTH)
 
-            queryEditor = EditorTextField(queryText, project, com.intellij.openapi.fileTypes.PlainTextFileType.INSTANCE).apply {
-                setOneLineMode(false)
-                preferredSize = Dimension(900, 120)
+            // Query editors
+            val editorsPanel = JPanel(BorderLayout())
+
+            // Query A panel
+            val queryAPanel = JPanel(BorderLayout()).apply {
+                border = JBUI.Borders.empty(0, 0, 0, 4)
+
+                val headerA = JPanel(BorderLayout()).apply {
+                    add(JBLabel("Query A").apply {
+                        font = font.deriveFont(Font.BOLD)
+                        foreground = JBColor.BLUE
+                    }, BorderLayout.WEST)
+                    add(JButton("Run A").apply {
+                        addActionListener { runProfileA() }
+                    }, BorderLayout.EAST)
+                    border = JBUI.Borders.emptyBottom(4)
+                }
+                add(headerA, BorderLayout.NORTH)
+
+                queryEditorA = EditorTextField(queryText, project, com.intellij.openapi.fileTypes.PlainTextFileType.INSTANCE).apply {
+                    setOneLineMode(false)
+                }
+                add(JBScrollPane(queryEditorA), BorderLayout.CENTER)
             }
-            add(JBScrollPane(queryEditor), BorderLayout.CENTER)
+
+            // Query B panel (initially hidden)
+            queryBPanel = JPanel(BorderLayout()).apply {
+                border = JBUI.Borders.empty(0, 4, 0, 0)
+
+                val headerB = JPanel(BorderLayout()).apply {
+                    add(JBLabel("Query B").apply {
+                        font = font.deriveFont(Font.BOLD)
+                        foreground = JBColor(Color(0, 128, 0), Color(100, 200, 100))
+                    }, BorderLayout.WEST)
+                    add(JButton("Run B").apply {
+                        addActionListener { runProfileB() }
+                    }, BorderLayout.EAST)
+                    border = JBUI.Borders.emptyBottom(4)
+                }
+                add(headerB, BorderLayout.NORTH)
+
+                queryEditorB = EditorTextField(queryText, project, com.intellij.openapi.fileTypes.PlainTextFileType.INSTANCE).apply {
+                    setOneLineMode(false)
+                }
+                add(JBScrollPane(queryEditorB), BorderLayout.CENTER)
+                isVisible = false
+            }
+
+            val querySplitPane = JSplitPane(JSplitPane.HORIZONTAL_SPLIT, queryAPanel, queryBPanel).apply {
+                dividerLocation = 530
+                resizeWeight = 0.5
+            }
+            editorsPanel.add(querySplitPane, BorderLayout.CENTER)
+            add(editorsPanel, BorderLayout.CENTER)
         }
 
-        // Bottom panel: profile results
+        // Bottom panel: comparison results + tabs
         val bottomPanel = JPanel(BorderLayout()).apply {
             border = JBUI.Borders.empty(8)
 
-            // Index Effectiveness panel at top
-            indexEffectivenessPanel = createIndexEffectivenessPanel()
-            add(indexEffectivenessPanel, BorderLayout.NORTH)
+            // Comparison panel
+            comparisonPanel = createComparisonPanel()
+            add(comparisonPanel, BorderLayout.NORTH)
 
             // Tabbed pane
             tabbedPane = JBTabbedPane().apply {
-                // Execution Plan tab
                 executionPlanTable = JBTable(DefaultTableModel()).apply {
                     autoResizeMode = JTable.AUTO_RESIZE_ALL_COLUMNS
                 }
                 addTab("Execution Plan", JBScrollPane(executionPlanTable))
 
-                // Index Statistics tab
                 indexStatsTable = JBTable(DefaultTableModel()).apply {
                     autoResizeMode = JTable.AUTO_RESIZE_ALL_COLUMNS
                 }
                 addTab("Index Statistics", JBScrollPane(indexStatsTable))
 
-                // Warnings tab
                 warningsArea = JBTextArea().apply {
                     isEditable = false
                     font = Font(Font.MONOSPACED, Font.PLAIN, 12)
@@ -136,7 +204,6 @@ class QueryPopupDialog(
             }
             add(tabbedPane, BorderLayout.CENTER)
 
-            // Status label
             statusLabel = JBLabel(" ").apply {
                 border = JBUI.Borders.emptyTop(8)
             }
@@ -150,60 +217,109 @@ class QueryPopupDialog(
         return root
     }
 
-    private fun createIndexEffectivenessPanel(): JPanel {
+    private fun toggleAbTestMode() {
+        queryBPanel.isVisible = abTestCheckbox.isSelected
+        contentPane.revalidate()
+        contentPane.repaint()
+    }
+
+    private fun createComparisonPanel(): JPanel {
         return JPanel(BorderLayout()).apply {
             border = JBUI.Borders.empty(0, 0, 12, 0)
 
-            val titleLabel = JBLabel("Index & WHERE Clause Effectiveness").apply {
+            val titleLabel = JBLabel("Performance Comparison").apply {
                 font = font.deriveFont(Font.BOLD, 14f)
                 border = JBUI.Borders.emptyBottom(8)
             }
             add(titleLabel, BorderLayout.NORTH)
 
-            val statsPanel = JPanel(GridLayout(2, 4, 16, 8)).apply {
-                border = JBUI.Borders.empty(8)
-                background = JBUI.CurrentTheme.ToolWindow.background()
-
-                accessTypeLabel = createStatLabel("Access Type", "—")
-                usedIndexesLabel = createStatLabel("Indexes Used", "—")
-                executionTimeLabel = createStatLabel("Avg Time", "—")
-                minTimeLabel = createStatLabel("Min Time", "—")
-                maxTimeLabel = createStatLabel("Max Time", "—")
-                rowsExaminedLabel = createStatLabel("Rows Examined", "—")
-                rowsReturnedLabel = createStatLabel("Rows Returned", "—")
-                filterEfficiencyLabel = createStatLabel("Filter Efficiency", "—")
-
-                add(accessTypeLabel)
-                add(usedIndexesLabel)
-                add(executionTimeLabel)
-                add(minTimeLabel)
-                add(maxTimeLabel)
-                add(rowsExaminedLabel)
-                add(rowsReturnedLabel)
-                add(filterEfficiencyLabel)
-            }
-
-            val wrapper = JPanel(BorderLayout()).apply {
+            val statsContainer = JPanel(GridLayout(1, 2, 16, 0)).apply {
                 border = JBUI.Borders.customLine(JBColor.border(), 1)
-                add(statsPanel, BorderLayout.CENTER)
+
+                // Query A stats
+                val statsAPanel = JPanel(BorderLayout()).apply {
+                    border = JBUI.Borders.empty(8)
+                    background = JBUI.CurrentTheme.ToolWindow.background()
+
+                    add(JBLabel("Query A").apply {
+                        font = font.deriveFont(Font.BOLD, 12f)
+                        foreground = JBColor.BLUE
+                        border = JBUI.Borders.emptyBottom(8)
+                    }, BorderLayout.NORTH)
+
+                    val gridA = JPanel(GridLayout(2, 4, 10, 4)).apply {
+                        isOpaque = false
+                        accessTypeLabelA = createStatLabel("Access", "—")
+                        usedIndexesLabelA = createStatLabel("Indexes", "—")
+                        executionTimeLabelA = createStatLabel("Avg", "—")
+                        minTimeLabelA = createStatLabel("Min", "—")
+                        maxTimeLabelA = createStatLabel("Max", "—")
+                        rowsExaminedLabelA = createStatLabel("Examined", "—")
+                        rowsReturnedLabelA = createStatLabel("Returned", "—")
+                        filterEfficiencyLabelA = createStatLabel("Efficiency", "—")
+
+                        add(accessTypeLabelA)
+                        add(usedIndexesLabelA)
+                        add(executionTimeLabelA)
+                        add(minTimeLabelA)
+                        add(maxTimeLabelA)
+                        add(rowsExaminedLabelA)
+                        add(rowsReturnedLabelA)
+                        add(filterEfficiencyLabelA)
+                    }
+                    add(gridA, BorderLayout.CENTER)
+                }
+                add(statsAPanel)
+
+                // Query B stats
+                val statsBPanel = JPanel(BorderLayout()).apply {
+                    border = JBUI.Borders.empty(8)
+                    background = JBUI.CurrentTheme.ToolWindow.background()
+
+                    add(JBLabel("Query B").apply {
+                        font = font.deriveFont(Font.BOLD, 12f)
+                        foreground = JBColor(Color(0, 128, 0), Color(100, 200, 100))
+                        border = JBUI.Borders.emptyBottom(8)
+                    }, BorderLayout.NORTH)
+
+                    val gridB = JPanel(GridLayout(2, 4, 10, 4)).apply {
+                        isOpaque = false
+                        accessTypeLabelB = createStatLabel("Access", "—")
+                        usedIndexesLabelB = createStatLabel("Indexes", "—")
+                        executionTimeLabelB = createStatLabel("Avg", "—")
+                        minTimeLabelB = createStatLabel("Min", "—")
+                        maxTimeLabelB = createStatLabel("Max", "—")
+                        rowsExaminedLabelB = createStatLabel("Examined", "—")
+                        rowsReturnedLabelB = createStatLabel("Returned", "—")
+                        filterEfficiencyLabelB = createStatLabel("Efficiency", "—")
+
+                        add(accessTypeLabelB)
+                        add(usedIndexesLabelB)
+                        add(executionTimeLabelB)
+                        add(minTimeLabelB)
+                        add(maxTimeLabelB)
+                        add(rowsExaminedLabelB)
+                        add(rowsReturnedLabelB)
+                        add(filterEfficiencyLabelB)
+                    }
+                    add(gridB, BorderLayout.CENTER)
+                }
+                add(statsBPanel)
             }
-            add(wrapper, BorderLayout.CENTER)
+            add(statsContainer, BorderLayout.CENTER)
         }
     }
 
     private fun createStatLabel(title: String, value: String): JPanel {
         return JPanel(BorderLayout()).apply {
             isOpaque = false
-            val titleLbl = JBLabel(title).apply {
+            add(JBLabel(title).apply {
                 foreground = JBColor.GRAY
-                font = font.deriveFont(11f)
-            }
-            val valueLbl = JBLabel(value).apply {
-                font = font.deriveFont(Font.BOLD, 13f)
-                name = title // Use name to identify for updates
-            }
-            add(titleLbl, BorderLayout.NORTH)
-            add(valueLbl, BorderLayout.CENTER)
+                font = font.deriveFont(10f)
+            }, BorderLayout.NORTH)
+            add(JBLabel(value).apply {
+                font = font.deriveFont(Font.BOLD, 12f)
+            }, BorderLayout.CENTER)
         }
     }
 
@@ -213,7 +329,32 @@ class QueryPopupDialog(
         valueLbl?.foreground = color
     }
 
-    private fun runProfile() {
+    private fun runProfileA() {
+        runSingleProfile(queryEditorA.text, "A",
+            accessTypeLabelA, usedIndexesLabelA, executionTimeLabelA,
+            minTimeLabelA, maxTimeLabelA, rowsExaminedLabelA,
+            rowsReturnedLabelA, filterEfficiencyLabelA)
+    }
+
+    private fun runProfileB() {
+        runSingleProfile(queryEditorB.text, "B",
+            accessTypeLabelB, usedIndexesLabelB, executionTimeLabelB,
+            minTimeLabelB, maxTimeLabelB, rowsExaminedLabelB,
+            rowsReturnedLabelB, filterEfficiencyLabelB)
+    }
+
+    private fun runSingleProfile(
+        sql: String,
+        queryName: String,
+        accessTypeLabel: JPanel,
+        usedIndexesLabel: JPanel,
+        executionTimeLabel: JPanel,
+        minTimeLabel: JPanel,
+        maxTimeLabel: JPanel,
+        rowsExaminedLabel: JPanel,
+        rowsReturnedLabel: JPanel,
+        filterEfficiencyLabel: JPanel
+    ) {
         val settings = QueryProfilerSettings.getInstance(project)
         if (!settings.isConfigured) {
             statusLabel.text = "⚠ Database not configured (Settings → Tools → AB-DB Query Profiler)"
@@ -221,9 +362,8 @@ class QueryPopupDialog(
             return
         }
 
-        val sql = queryEditor.text
         if (sql.isBlank()) {
-            statusLabel.text = "⚠ Query is empty"
+            statusLabel.text = "⚠ Query $queryName is empty"
             statusLabel.foreground = JBColor.ORANGE
             return
         }
@@ -231,16 +371,84 @@ class QueryPopupDialog(
         val runCount = runCountSpinner.value as Int
         val delayMs = delaySpinner.value as Int
 
-        statusLabel.text = if (runCount > 1) "Running profile ($runCount runs)..." else "Running profile..."
+        statusLabel.text = "Running Query $queryName..."
+        statusLabel.foreground = JBColor.foreground()
+
+        ProgressManager.getInstance().run(object : Task.Backgroundable(project, "Profiling Query $queryName...", true) {
+            override fun run(indicator: ProgressIndicator) {
+                try {
+                    val profile = QueryExecutor.profileMultipleRuns(project, settings, sql, runCount, delayMs, indicator)
+
+                    ApplicationManager.getApplication().invokeLater {
+                        showProfileStats(profile, accessTypeLabel, usedIndexesLabel, executionTimeLabel,
+                            minTimeLabel, maxTimeLabel, rowsExaminedLabel, rowsReturnedLabel, filterEfficiencyLabel)
+
+                        // Show execution plan and index stats for this query
+                        showExecutionPlan(profile)
+                        showIndexStats(profile)
+                        showWarnings(profile, null)
+
+                        statusLabel.text = "✓ Query $queryName profile complete"
+                        statusLabel.foreground = JBColor.foreground()
+                    }
+                } catch (e: Exception) {
+                    ApplicationManager.getApplication().invokeLater {
+                        statusLabel.text = "✗ Error: ${e.message}"
+                        statusLabel.foreground = JBColor.RED
+                    }
+                }
+            }
+        })
+    }
+
+    private fun runBothProfiles() {
+        val settings = QueryProfilerSettings.getInstance(project)
+        if (!settings.isConfigured) {
+            statusLabel.text = "⚠ Database not configured (Settings → Tools → AB-DB Query Profiler)"
+            statusLabel.foreground = JBColor.ORANGE
+            return
+        }
+
+        val sqlA = queryEditorA.text
+        val sqlB = if (abTestCheckbox.isSelected) queryEditorB.text else null
+
+        if (sqlA.isBlank()) {
+            statusLabel.text = "⚠ Query A is empty"
+            statusLabel.foreground = JBColor.ORANGE
+            return
+        }
+
+        if (sqlB != null && sqlB.isBlank()) {
+            statusLabel.text = "⚠ Query B is empty"
+            statusLabel.foreground = JBColor.ORANGE
+            return
+        }
+
+        val runCount = runCountSpinner.value as Int
+        val delayMs = delaySpinner.value as Int
+        val isAbTest = abTestCheckbox.isSelected
+
+        statusLabel.text = if (isAbTest) "Running A/B comparison..." else "Running profile..."
         statusLabel.foreground = JBColor.foreground()
         resetStats()
 
-        ProgressManager.getInstance().run(object : Task.Backgroundable(project, "Profiling query...", true) {
+        ProgressManager.getInstance().run(object : Task.Backgroundable(project, "Profiling queries...", true) {
             override fun run(indicator: ProgressIndicator) {
                 try {
-                    val result = QueryExecutor.profileMultipleRuns(project, settings, sql, runCount, delayMs, indicator)
+                    // Run Query A
+                    indicator.text = "Profiling Query A..."
+                    indicator.fraction = 0.0
+                    val profileA = QueryExecutor.profileMultipleRuns(project, settings, sqlA, runCount, delayMs, indicator)
+
+                    // Run Query B if A/B test mode
+                    val profileB = if (sqlB != null) {
+                        indicator.text = "Profiling Query B..."
+                        indicator.fraction = 0.5
+                        QueryExecutor.profileMultipleRuns(project, settings, sqlB, runCount, delayMs, indicator)
+                    } else null
+
                     ApplicationManager.getApplication().invokeLater {
-                        showProfile(result)
+                        showComparisonResults(profileA, profileB)
                     }
                 } catch (e: Exception) {
                     ApplicationManager.getApplication().invokeLater {
@@ -253,68 +461,131 @@ class QueryPopupDialog(
     }
 
     private fun resetStats() {
-        updateStatLabel(accessTypeLabel, "—")
-        updateStatLabel(usedIndexesLabel, "—")
-        updateStatLabel(executionTimeLabel, "—")
-        updateStatLabel(minTimeLabel, "—")
-        updateStatLabel(maxTimeLabel, "—")
-        updateStatLabel(rowsExaminedLabel, "—")
-        updateStatLabel(rowsReturnedLabel, "—")
-        updateStatLabel(filterEfficiencyLabel, "—")
+        // Reset Query A stats
+        updateStatLabel(accessTypeLabelA, "—")
+        updateStatLabel(usedIndexesLabelA, "—")
+        updateStatLabel(executionTimeLabelA, "—")
+        updateStatLabel(minTimeLabelA, "—")
+        updateStatLabel(maxTimeLabelA, "—")
+        updateStatLabel(rowsExaminedLabelA, "—")
+        updateStatLabel(rowsReturnedLabelA, "—")
+        updateStatLabel(filterEfficiencyLabelA, "—")
+
+        // Reset Query B stats
+        updateStatLabel(accessTypeLabelB, "—")
+        updateStatLabel(usedIndexesLabelB, "—")
+        updateStatLabel(executionTimeLabelB, "—")
+        updateStatLabel(minTimeLabelB, "—")
+        updateStatLabel(maxTimeLabelB, "—")
+        updateStatLabel(rowsExaminedLabelB, "—")
+        updateStatLabel(rowsReturnedLabelB, "—")
+        updateStatLabel(filterEfficiencyLabelB, "—")
+
         warningsArea.text = ""
     }
 
-    private fun showProfile(profile: QueryProfile) {
+    private fun showComparisonResults(profileA: QueryProfile, profileB: QueryProfile?) {
+        // Show Query A results
+        showProfileStats(profileA,
+            accessTypeLabelA, usedIndexesLabelA, executionTimeLabelA,
+            minTimeLabelA, maxTimeLabelA, rowsExaminedLabelA,
+            rowsReturnedLabelA, filterEfficiencyLabelA)
+
+        // Show Query B results if available
+        if (profileB != null) {
+            showProfileStats(profileB,
+                accessTypeLabelB, usedIndexesLabelB, executionTimeLabelB,
+                minTimeLabelB, maxTimeLabelB, rowsExaminedLabelB,
+                rowsReturnedLabelB, filterEfficiencyLabelB)
+
+            // Highlight winner
+            highlightWinner(profileA, profileB)
+        }
+
+        // Show execution plan for Query A (or both in future enhancement)
+        showExecutionPlan(profileA)
+        showIndexStats(profileA)
+        showWarnings(profileA, profileB)
+
+        // Status
+        if (profileB != null) {
+            val winner = if (profileA.executionTimeMs < profileB.executionTimeMs) "Query A" else "Query B"
+            val diff = kotlin.math.abs(profileA.executionTimeMs - profileB.executionTimeMs)
+            val pctDiff = if (maxOf(profileA.executionTimeMs, profileB.executionTimeMs) > 0) {
+                (diff.toDouble() / maxOf(profileA.executionTimeMs, profileB.executionTimeMs) * 100).toInt()
+            } else 0
+            statusLabel.text = "✓ $winner is faster by ${diff}ms ($pctDiff%)"
+            statusLabel.foreground = JBColor.foreground()
+        } else {
+            statusLabel.text = "✓ Profile complete"
+            statusLabel.foreground = JBColor.foreground()
+        }
+    }
+
+    private fun showProfileStats(
+        profile: QueryProfile,
+        accessTypeLabel: JPanel,
+        usedIndexesLabel: JPanel,
+        executionTimeLabel: JPanel,
+        minTimeLabel: JPanel,
+        maxTimeLabel: JPanel,
+        rowsExaminedLabel: JPanel,
+        rowsReturnedLabel: JPanel,
+        filterEfficiencyLabel: JPanel
+    ) {
         val eff = profile.indexEffectiveness
 
-        // Access Type - color based on type
         val accessColor = when {
             eff.isFullTableScan -> JBColor.RED
             eff.accessType in listOf("ALL", "SEQ SCAN", "TABLE SCAN") -> JBColor.RED
-            eff.accessType in listOf("INDEX", "INDEX SCAN", "RANGE", "REF") -> JBColor.GREEN
-            eff.accessType in listOf("EQ_REF", "CONST") -> JBColor.GREEN
+            eff.accessType in listOf("INDEX", "INDEX SCAN", "RANGE", "REF", "EQ_REF", "CONST") -> JBColor.GREEN
             else -> JBColor.ORANGE
         }
         updateStatLabel(accessTypeLabel, eff.accessType, accessColor)
 
-        // Indexes used
         val indexText = if (eff.usedIndexes.isNotEmpty()) eff.usedIndexes.joinToString(", ") else "None"
-        val indexColor = if (eff.usedIndexes.isEmpty()) JBColor.RED else JBColor.GREEN
-        updateStatLabel(usedIndexesLabel, indexText, indexColor)
+        updateStatLabel(usedIndexesLabel, indexText, if (eff.usedIndexes.isEmpty()) JBColor.RED else JBColor.GREEN)
 
-        // Execution time (avg)
         val timeColor = when {
             profile.executionTimeMs > 1000 -> JBColor.RED
             profile.executionTimeMs > 100 -> JBColor.ORANGE
             else -> JBColor.foreground()
         }
-        val avgLabel = if (profile.runCount > 1) "${profile.executionTimeMs} ms" else "${profile.executionTimeMs} ms"
-        updateStatLabel(executionTimeLabel, avgLabel, timeColor)
+        updateStatLabel(executionTimeLabel, "${profile.executionTimeMs}ms", timeColor)
 
-        // Min/Max times (only meaningful for multi-run)
         if (profile.runCount > 1) {
-            updateStatLabel(minTimeLabel, "${profile.minExecutionTimeMs} ms")
-            updateStatLabel(maxTimeLabel, "${profile.maxExecutionTimeMs} ms")
+            updateStatLabel(minTimeLabel, "${profile.minExecutionTimeMs}ms")
+            updateStatLabel(maxTimeLabel, "${profile.maxExecutionTimeMs}ms")
         } else {
             updateStatLabel(minTimeLabel, "—")
             updateStatLabel(maxTimeLabel, "—")
         }
 
-        // Rows examined
         updateStatLabel(rowsExaminedLabel, eff.rowsExamined.toString())
-
-        // Rows returned
         updateStatLabel(rowsReturnedLabel, eff.rowsReturned.toString())
 
-        // Filter efficiency
-        val efficiencyColor = when {
+        val effColor = when {
             eff.filterEfficiency < 10 -> JBColor.RED
             eff.filterEfficiency < 50 -> JBColor.ORANGE
             else -> JBColor.GREEN
         }
-        updateStatLabel(filterEfficiencyLabel, String.format("%.1f%%", eff.filterEfficiency), efficiencyColor)
+        updateStatLabel(filterEfficiencyLabel, String.format("%.1f%%", eff.filterEfficiency), effColor)
+    }
 
-        // Execution plan table
+    private fun highlightWinner(profileA: QueryProfile, profileB: QueryProfile) {
+        val aWins = profileA.executionTimeMs < profileB.executionTimeMs
+
+        // Highlight winner's time in green, loser's in red
+        if (aWins) {
+            updateStatLabel(executionTimeLabelA, "${profileA.executionTimeMs}ms", JBColor.GREEN)
+            updateStatLabel(executionTimeLabelB, "${profileB.executionTimeMs}ms", JBColor.RED)
+        } else {
+            updateStatLabel(executionTimeLabelA, "${profileA.executionTimeMs}ms", JBColor.RED)
+            updateStatLabel(executionTimeLabelB, "${profileB.executionTimeMs}ms", JBColor.GREEN)
+        }
+    }
+
+    private fun showExecutionPlan(profile: QueryProfile) {
         if (profile.executionPlan.isNotEmpty()) {
             val columns = profile.executionPlan.first().keys.toTypedArray()
             val data = profile.executionPlan.map { row ->
@@ -324,12 +595,11 @@ class QueryPopupDialog(
         } else {
             executionPlanTable.model = DefaultTableModel(arrayOf(arrayOf("No execution plan available")), arrayOf("Info"))
         }
+    }
 
-        // Index statistics table with color coding
+    private fun showIndexStats(profile: QueryProfile) {
         if (profile.indexStats.isNotEmpty()) {
-            val indexColumns = arrayOf("TABLE_NAME", "INDEX_NAME", "COLUMN_NAME", "SEQ", "CARDINALITY", "TOTAL_ROWS", "SELECTIVITY", "STATUS")
-
-            // Find redundant indexes
+            val indexColumns = arrayOf("TABLE", "INDEX", "COLUMN", "SEQ", "CARDINALITY", "ROWS", "SELECTIVITY", "STATUS")
             val redundantIndexes = findRedundantIndexes(profile.indexStats)
 
             val indexData = profile.indexStats.map { idx ->
@@ -340,72 +610,57 @@ class QueryPopupDialog(
                     else -> "OK"
                 }
                 arrayOf(
-                    idx.tableName,
-                    idx.indexName,
-                    idx.columnName,
-                    idx.seqInIndex.toString(),
-                    idx.cardinality.toString(),
-                    idx.totalRows.toString(),
-                    String.format("%.2f%%", idx.selectivity * 100),
-                    status
+                    idx.tableName, idx.indexName, idx.columnName,
+                    idx.seqInIndex.toString(), idx.cardinality.toString(),
+                    idx.totalRows.toString(), String.format("%.2f%%", idx.selectivity * 100), status
                 )
             }.toTypedArray()
 
             indexStatsTable.model = DefaultTableModel(indexData, indexColumns)
-
-            // Apply custom renderer for color coding based on selectivity
             indexStatsTable.setDefaultRenderer(Any::class.java, IndexStatsRenderer(redundantIndexes, profile.indexStats))
         } else {
             indexStatsTable.model = DefaultTableModel(arrayOf(arrayOf("No index statistics available")), arrayOf("Info"))
         }
-
-        // Warnings
-        if (profile.warnings.isNotEmpty()) {
-            warningsArea.text = profile.warnings.joinToString("\n")
-            tabbedPane.setTitleAt(2, "Warnings (${profile.warnings.size})")
-        } else {
-            warningsArea.text = "✓ No warnings - query looks good!"
-            tabbedPane.setTitleAt(2, "Warnings")
-        }
-
-        // Status
-        val statusText = when {
-            eff.isFullTableScan -> "⚠ Full table scan detected!"
-            eff.filterEfficiency < 10 -> "⚠ Poor filter efficiency"
-            eff.usedIndexes.isEmpty() && eff.possibleIndexes.isNotEmpty() -> "⚠ Indexes available but not used"
-            else -> "✓ Profile complete"
-        }
-        statusLabel.text = statusText
-        statusLabel.foreground = if (statusText.startsWith("⚠")) JBColor.ORANGE else JBColor.foreground()
     }
 
-    /**
-     * Find redundant indexes: single-column indexes where the same column is the leftmost column of a composite index.
-     */
+    private fun showWarnings(profileA: QueryProfile, profileB: QueryProfile?) {
+        val warnings = mutableListOf<String>()
+
+        warnings.add("=== Query A Warnings ===")
+        if (profileA.warnings.isNotEmpty()) {
+            warnings.addAll(profileA.warnings)
+        } else {
+            warnings.add("✓ No warnings")
+        }
+
+        if (profileB != null) {
+            warnings.add("")
+            warnings.add("=== Query B Warnings ===")
+            if (profileB.warnings.isNotEmpty()) {
+                warnings.addAll(profileB.warnings)
+            } else {
+                warnings.add("✓ No warnings")
+            }
+        }
+
+        warningsArea.text = warnings.joinToString("\n")
+        val totalWarnings = profileA.warnings.size + (profileB?.warnings?.size ?: 0)
+        tabbedPane.setTitleAt(2, if (totalWarnings > 0) "Warnings ($totalWarnings)" else "Warnings")
+    }
+
     private fun findRedundantIndexes(indexStats: List<IndexInfo>): Set<String> {
         val redundant = mutableSetOf<String>()
-
-        // Group by table
         val byTable = indexStats.groupBy { it.tableName }
 
         for ((_, indexes) in byTable) {
-            // Group by index name to find composite indexes
             val byIndex = indexes.groupBy { it.indexName }
-
-            // Find single-column indexes
             val singleColumnIndexes = byIndex.filter { it.value.size == 1 }
-
-            // Find composite indexes (more than one column)
             val compositeIndexes = byIndex.filter { it.value.size > 1 }
 
-            // Check if any single-column index's column is the leftmost column of a composite index
             for ((singleIndexName, singleIndexCols) in singleColumnIndexes) {
                 val singleColumn = singleIndexCols.first().columnName
-
                 for ((_, compositeCols) in compositeIndexes) {
-                    // Get the leftmost column (seq_in_index = 1)
                     val leftmostCol = compositeCols.minByOrNull { it.seqInIndex }?.columnName
-
                     if (leftmostCol == singleColumn) {
                         redundant.add(singleIndexName)
                         break
@@ -413,105 +668,61 @@ class QueryPopupDialog(
                 }
             }
         }
-
         return redundant
     }
 
-    override fun createActions(): Array<Action> {
-        return arrayOf(okAction)
-    }
+    override fun createActions(): Array<Action> = arrayOf(okAction)
 }
 
-/**
- * Custom cell renderer for index statistics table with:
- * - Selectivity color coding (dark red for low selectivity, green for high)
- * - Redundant index highlighting (yellow background)
- */
 class IndexStatsRenderer(
     private val redundantIndexes: Set<String>,
     private val indexStats: List<IndexInfo>
 ) : DefaultTableCellRenderer() {
 
-    // Build a map of (tableName, indexName, columnName) -> selectivity for quick lookup
-    private val selectivityMap: Map<String, Double> = indexStats.associate {
+    private val selectivityMap = indexStats.associate {
         "${it.tableName}|${it.indexName}|${it.columnName}" to it.selectivity
     }
 
     override fun getTableCellRendererComponent(
-        table: JTable,
-        value: Any?,
-        isSelected: Boolean,
-        hasFocus: Boolean,
-        row: Int,
-        column: Int
+        table: JTable, value: Any?, isSelected: Boolean, hasFocus: Boolean, row: Int, column: Int
     ): Component {
         val component = super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column)
 
         if (!isSelected) {
-            val tableName = table.getValueAt(row, 0)?.toString() ?: ""
             val indexName = table.getValueAt(row, 1)?.toString() ?: ""
-            val columnNameVal = table.getValueAt(row, 2)?.toString() ?: ""
             val columnHeader = table.model.getColumnName(column)
 
-            val key = "$tableName|$indexName|$columnNameVal"
-            val selectivity = selectivityMap[key] ?: 0.0
-
-            // Reset defaults
-            component.background = Color.WHITE
+            component.background = if (redundantIndexes.contains(indexName)) Color(255, 255, 200) else Color.WHITE
             component.foreground = Color.BLACK
 
-            // Highlight redundant indexes with yellow background
-            if (redundantIndexes.contains(indexName)) {
-                component.background = Color(255, 255, 200) // Light yellow
-            }
-
-            // Color code SELECTIVITY column based on ratio
             if (columnHeader == "SELECTIVITY") {
+                val tableName = table.getValueAt(row, 0)?.toString() ?: ""
+                val colName = table.getValueAt(row, 2)?.toString() ?: ""
+                val selectivity = selectivityMap["$tableName|$indexName|$colName"] ?: 0.0
                 component.foreground = getSelectivityColor(selectivity)
                 component.font = component.font.deriveFont(Font.BOLD)
             }
 
-            // Color code status column
             if (columnHeader == "STATUS") {
                 val status = value?.toString() ?: ""
-                when {
-                    status.contains("Redundant") -> {
-                        component.foreground = Color(180, 100, 0) // Orange-brown
-                        component.font = component.font.deriveFont(Font.BOLD)
-                    }
-                    status.contains("Very low") -> {
-                        component.foreground = Color(139, 0, 0) // Dark red
-                        component.font = component.font.deriveFont(Font.BOLD)
-                    }
-                    status.contains("Low") -> {
-                        component.foreground = Color(220, 20, 60) // Crimson
-                    }
-                    status == "OK" -> {
-                        component.foreground = Color(0, 128, 0) // Green
-                    }
+                component.foreground = when {
+                    status.contains("Redundant") -> Color(180, 100, 0)
+                    status.contains("Very low") -> Color(139, 0, 0)
+                    status.contains("Low") -> Color(220, 20, 60)
+                    status == "OK" -> Color(0, 128, 0)
+                    else -> Color.BLACK
                 }
+                if (status != "OK") component.font = component.font.deriveFont(Font.BOLD)
             }
         }
-
         return component
     }
 
-    /**
-     * Get color for selectivity value (ratio of cardinality to total rows):
-     * - Dark red (#8B0000) for very low selectivity (< 1%)
-     * - Crimson (#DC143C) for low selectivity (< 5%)
-     * - Pink (#FF6B6B) for medium-low selectivity (< 10%)
-     * - Orange (#FFA500) for medium selectivity (< 50%)
-     * - Green (#228B22) for high selectivity (>= 50%)
-     */
-    private fun getSelectivityColor(selectivity: Double): Color {
-        return when {
-            selectivity < 0.01 -> Color(139, 0, 0)       // Dark red - very bad (< 1%)
-            selectivity < 0.05 -> Color(220, 20, 60)    // Crimson - bad (< 5%)
-            selectivity < 0.10 -> Color(255, 107, 107)  // Pink - not great (< 10%)
-            selectivity < 0.50 -> Color(255, 165, 0)    // Orange - medium (< 50%)
-            else -> Color(34, 139, 34)                   // Forest green - good (>= 50%)
-        }
+    private fun getSelectivityColor(selectivity: Double) = when {
+        selectivity < 0.01 -> Color(139, 0, 0)
+        selectivity < 0.05 -> Color(220, 20, 60)
+        selectivity < 0.10 -> Color(255, 107, 107)
+        selectivity < 0.50 -> Color(255, 165, 0)
+        else -> Color(34, 139, 34)
     }
 }
-
