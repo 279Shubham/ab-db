@@ -35,7 +35,15 @@ data class QueryProfile(
     val executionPlan: List<Map<String, String>>,
     val indexStats: List<IndexInfo>,
     val indexEffectiveness: IndexEffectiveness,
-    val warnings: List<String> = emptyList()
+    val warnings: List<String> = emptyList(),
+    val databaseInfo: DatabaseInfo? = null  // Info about the database where plan was generated
+)
+
+data class DatabaseInfo(
+    val productName: String,
+    val productVersion: String,
+    val driverName: String,
+    val driverVersion: String
 )
 
 data class IndexInfo(
@@ -205,6 +213,9 @@ object QueryExecutor {
             val trimmedSql = sql.trim().trimEnd(';')
             val queryType = trimmedSql.split("\\s+".toRegex()).firstOrNull()?.uppercase() ?: "UNKNOWN"
 
+            // Get database info for context
+            val databaseInfo = getDatabaseInfo(conn)
+
             // Get execution plan (without ANALYZE to avoid running twice)
             val executionPlan = getExecutionPlan(conn, trimmedSql, analyze = false)
 
@@ -261,7 +272,8 @@ object QueryExecutor {
                 executionPlan = executionPlan,
                 indexStats = indexStats,
                 indexEffectiveness = finalIndexEffectiveness,
-                warnings = warnings + finalIndexEffectiveness.warnings
+                warnings = warnings + finalIndexEffectiveness.warnings,
+                databaseInfo = databaseInfo
             )
         }
     }
@@ -288,6 +300,9 @@ object QueryExecutor {
         return connection.use { conn ->
             val trimmedSql = sql.trim().trimEnd(';')
             val queryType = trimmedSql.split("\\s+".toRegex()).firstOrNull()?.uppercase() ?: "UNKNOWN"
+
+            // Get database info for context
+            val databaseInfo = getDatabaseInfo(conn)
 
             // Get execution plan once (before running multiple times)
             val executionPlan = getExecutionPlan(conn, trimmedSql, analyze = false)
@@ -358,9 +373,20 @@ object QueryExecutor {
                 executionPlan = executionPlan,
                 indexStats = indexStats,
                 indexEffectiveness = finalIndexEffectiveness,
-                warnings = warnings + finalIndexEffectiveness.warnings
+                warnings = warnings + finalIndexEffectiveness.warnings,
+                databaseInfo = databaseInfo
             )
         }
+    }
+
+    private fun getDatabaseInfo(conn: Connection): DatabaseInfo {
+        val meta = conn.metaData
+        return DatabaseInfo(
+            productName = meta.databaseProductName ?: "Unknown",
+            productVersion = meta.databaseProductVersion ?: "Unknown",
+            driverName = meta.driverName ?: "Unknown",
+            driverVersion = meta.driverVersion ?: "Unknown"
+        )
     }
 
     private fun analyzeIndexEffectiveness(conn: Connection, plan: List<Map<String, String>>): IndexEffectiveness {
