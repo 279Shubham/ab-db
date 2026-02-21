@@ -1,4 +1,4 @@
-# AB-DB: Query Performance A/B Testing Plugin
+# 1. AB-DB: Query Performance A/B Testing Plugin
 
 A powerful plugin and standalone agent for analyzing and comparing SQL query performance directly in your IDE or as a standalone application.
 
